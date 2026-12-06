@@ -1,18 +1,50 @@
-# GitWorflow — Prova de Conceito Básica de GitHub Workflow (TCC I)
+# GitWorflow — Implementação Progressiva de GitHub Workflow (TCC I)
 
 [![CI](https://github.com/PEDR0PEDR0PEDR0/GitWorflow/actions/workflows/ci.yml/badge.svg)](https://github.com/PEDR0PEDR0PEDR0/GitWorflow/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](pyproject.toml)
 
-Repositório do projeto de **Trabalho de Conclusão de Curso (TCC I)**, utilizando a documentação oficial do GitHub como referência para o estudo e a implementação progressiva de um **GitHub Workflow** completo.
+Repositório do projeto de **Trabalho de Conclusão de Curso (TCC)** utilizando a documentação oficial do GitHub como referência.  
+Atualmente o projeto cobre os **Passos 1 a 3** (aplicação empacotada com CLI, qualidade estática/cobertura e CI completa com reuso, matriz multiplataforma e Gate Job `testes`), deixando os **Passos 4 a 7** planejados para o **TCC II**.
 
-## Escopo Atual — TCC I (Prova de Conceito Básica)
+---
 
-Nesta primeira etapa (TCC I), o repositório mantém implementada a **prova de conceito básica** que valida o núcleo do **GitHub Flow + Integração Contínua (CI)**:
+## O que já está implementado (Passos 1 a 3 — TCC I)
 
-- **Aplicação Python mínima** (`calculadora.py`) com operações básicas (`somar`, `subtrair` e `dividir`).
-- **Testes automatizados** com `pytest` (`tests/test_calculadora.py`).
-- **Workflow inicial de CI** (`.github/workflows/ci.yml`) disparado em `push` e `pull_request` para a branch `main`.
-- **Proteção da branch `main` via Ruleset** (`CI obrigatoria na main`), proibindo exclusão e `force push`, exigindo *Pull Request* e condicionando o merge à aprovação do check **`testes`**.
-- **Validação prática no PR `#1`** (`demo/ci-required-check`), demonstrando o bloqueio automático do merge diante de um teste quebrado e a liberação após a correção.
+### Passo 1 — Pacote Python Tipado e CLI (`calculadora/`)
+- Pacote moderno via `pyproject.toml` (PEP 621 / PEP 639), sem dependências de runtime e com tipagem estrita (`py.typed`).
+- **9 operações matemáticas** (`somar`, `subtrair`, `multiplicar`, `dividir`, `potencia`, `raiz_quadrada`, `modulo`, `porcentagem`, `fatorial`), **estatística descritiva** (`media`, `mediana`, `desvio_padrao`, `resumo_estatistico`) e **exceções de domínio**.
+- **Interface de Linha de Comando (`calculadora`)** com saída em texto e `--json`.
+
+### Passo 2 — Qualidade Estática, Cobertura e Validação de Workflows
+- **Lint e formatação:** `ruff check .` e `ruff format --check .`.
+- **Tipagem estrita:** `mypy --strict calculadora tests scripts`.
+- **Validador estrutural de `.github/`:** `scripts/validate_workflows.py` (verifica sintaxe YAML, `permissions`, `timeout-minutes`, `concurrency` e prevenção contra *script injection*).
+- **Testes automatizados (`pytest`):** 53 testes com cobertura mínima obrigatória de 90% (**100%** atual), relatórios HTML/JUnit e resumo em `$GITHUB_STEP_SUMMARY`.
+
+### Passo 3 — Reutilização, Matriz Multiplataforma, Empacotamento e Gate Job
+- **Composite Action** (`.github/actions/setup-python-env/action.yml`): centraliza setup do Python, cache de `pip` e instalação de extras.
+- **Reusable Workflow** (`.github/workflows/reusable-python-checks.yml`): chamado via `workflow_call` com `inputs`, `outputs` e artefatos.
+- **Matriz 5× (`fail-fast: false`):** testa em paralelo no **Ubuntu** (Python 3.11, 3.12, 3.13), **Windows** (3.12) e **macOS** (3.12).
+- **Empacotamento e Smoke Test:** constrói `.whl` e `.tar.gz` (`python -m build`), valida metadados (`twine check`) e testa a CLI instalada em ambiente isolado.
+- **Gate Job `testes`:** consolida todas as etapas da CI em um único status check obrigatório conectado ao **Ruleset `CI obrigatoria na main`**.
+
+```mermaid
+flowchart TD
+    E["push / pull_request / workflow_dispatch"] --> Q["qualidade (Ruff + Mypy + validate_workflows.py)"]
+    E --> M["matriz-testes (Reusable Workflow + Composite Action)"]
+    E --> P["empacotamento (build + twine + CLI smoke test)"]
+    M --> M1["ubuntu-latest: Python 3.11 / 3.12 / 3.13"]
+    M --> M2["windows-latest: Python 3.12"]
+    M --> M3["macos-latest: Python 3.12"]
+    Q --> G["Gate Job: testes (if: always)"]
+    M1 --> G
+    M2 --> G
+    M3 --> G
+    P --> G
+    G --> R{"Ruleset da main exige check: testes"}
+```
+
+---
 
 ## Como Executar Localmente
 
@@ -23,29 +55,54 @@ python -m venv .venv
 # Linux / macOS:
 source .venv/bin/activate
 
-pip install -r requirements.txt
-python -m pytest -v
+pip install -e ".[dev,build]"
+
+# Exemplos da CLI
+calculadora --version
+calculadora somar 2 3
+calculadora --json estatistica --amostral 10 20 30
+
+# Validação completa local (espelho da CI)
+ruff check .
+ruff format --check .
+mypy calculadora tests scripts
+python scripts/validate_workflows.py
+python -m pytest -v --cov=calculadora --cov-report=term-missing --cov-fail-under=90
+python -m build && twine check dist/*
 ```
 
-## Estrutura Atual (TCC I)
+---
+
+## Estrutura Atual
 
 ```text
 .
-├── .github/workflows/ci.yml   # workflow básico de CI (job: testes)
-├── calculadora.py             # aplicação base em Python
-├── tests/test_calculadora.py  # suíte de testes unitários (pytest)
-├── pytest.ini                 # configuração do pythonpath
-├── requirements.txt           # dependências de teste
+├── .github/
+│   ├── actions/setup-python-env/action.yml     # Composite Action (setup + cache pip)
+│   └── workflows/
+│       ├── ci.yml                              # CI completa + Matriz 5x + Gate `testes`
+│       └── reusable-python-checks.yml          # Reusable Workflow (workflow_call)
+├── calculadora/                                # Pacote Python tipado + CLI
+│   ├── __init__.py
+│   ├── __main__.py
+│   ├── cli.py
+│   ├── estatistica.py
+│   ├── excecoes.py
+│   ├── operacoes.py
+│   └── py.typed
+├── scripts/
+│   └── validate_workflows.py                   # Auditor estrutural/segurança de .github/
+├── tests/                                      # Suíte pytest (unit, cli, workflows)
+├── pyproject.toml
+├── requirements.txt
 └── README.md
 ```
 
-## Roadmap Planejado para o TCC II
+---
 
-No **TCC II**, esta base será expandida para a arquitetura completa especificada na documentação do projeto:
+## Próximos Passos Planejados para o TCC II (Passos 4 a 7)
 
-- [ ] Evolução de `calculadora.py` para pacote Python tipado (`pyproject.toml`, CLI e cobertura mínima ≥ 90%).
-- [ ] CI completo com qualidade estática (`ruff`, `mypy`), *Composite Action*, *Reusable Workflow*, matriz multiplataforma (Linux, Windows, macOS × Python 3.11–3.13), empacotamento e padrão *Gate Job* (`testes`).
-- [ ] Governança automatizada de *Pull Requests* (*Conventional Commits*, auto-labeler, *Issue Forms*, PR Template, `CODEOWNERS` e Ruleset expandido).
-- [ ] Camada *DevSecOps* (CodeQL, Bandit, `pip-audit`, *Dependency Review*, Dependabot e *hardening* dos workflows).
-- [ ] Entrega Contínua (CD) no GitHub Pages com *Environments* (`staging` → `github-pages`) via OIDC e portal de cobertura.
-- [ ] *Releases* automatizadas SemVer com `SHA256SUMS.txt`, *Build Provenance Attestation* (SLSA v1) e rotina semanal de manutenção (`schedule` + `actions/stale`).
+- [ ] **Passo 4 — Governança de PRs e Comunidade:** `pr-governance.yml` (*Conventional Commits*, padrão de branch, tamanho do PR, auto-labeler), `CODEOWNERS`, *Issue Forms* YAML, *PR Template*, `CONTRIBUTING.md`, `SECURITY.md` e `LICENSE`.
+- [ ] **Passo 5 — Segurança DevSecOps:** `security.yml` (**CodeQL**, **Bandit**, `pip-audit`, *Dependency Review*) e **Dependabot** (`pip` + `github-actions`).
+- [ ] **Passo 6 — Entrega Contínua (CD) no GitHub Pages:** portal estático com relatório HTML de cobertura, *GitHub Environments* (`staging` → `github-pages`) e autenticação **OIDC**.
+- [ ] **Passo 7 — Releases SemVer com SLSA e Manutenção:** `release.yml` (tags `v*.*.*`, `SHA256SUMS.txt`, notas automáticas e *Build Provenance Attestation* SLSA v1) e `maintenance.yml` (`schedule` + `actions/stale`).
